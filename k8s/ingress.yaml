@@ -1,0 +1,29 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: egma-ingress
+  namespace: egma
+spec:
+  # Uncomment and set ingressClassName + TLS when deploying to an HTTPS Ingress controller:
+  # ingressClassName: nginx
+  # tls:
+  #   - hosts:
+  #       - egma.example.com
+  #     secretName: egma-tls
+  rules:
+    - http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: egma-backend
+                port:
+                  number: 8000
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: egma-frontend
+                port:
+                  number: 80

@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: egma-backend
+  namespace: egma
+  labels:
+    app: egma-backend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: egma-backend
+  template:
+    metadata:
+      labels:
+        app: egma-backend
+    spec:
+      containers:
+        - name: backend
+          image: ghcr.io/shre99/project-egma-backend:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+              name: http
+          envFrom:
+            - configMapRef:
+                name: egma-config
+            - secretRef:
+                name: egma-secrets
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 3
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: egma-backend
+  namespace: egma
+spec:
+  type: ClusterIP
+  selector:
+    app: egma-backend
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000

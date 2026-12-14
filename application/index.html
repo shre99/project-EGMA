@@ -1,0 +1,297 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EGMA | Order Management</title>
+    <link rel="stylesheet" href="css/styles.css?v=20261214-2">
+</head>
+<body class="auth-checking">
+
+    <!-- Header -->
+    <header class="header">
+        <div class="brand">
+            <h2>EGMA</h2>
+            <span>Order Management System</span>
+        </div>
+
+        <div class="user-profile">
+            <span id="adminName">Admin</span>
+            <div class="avatar">A</div>
+            <button id="logoutButton" class="header-button" type="button">Log out</button>
+        </div>
+    </header>
+
+    <main class="container">
+
+        <!-- Page Heading -->
+        <section class="page-heading">
+            <div>
+                <h1>Order Dashboard</h1>
+                <p>Manage and monitor all customer orders.</p>
+            </div>
+            <button id="createOrderButton" class="primary-button" type="button">Create order</button>
+        </section>
+
+        <!-- Summary Cards -->
+        <section class="summary-cards">
+
+            <div class="summary-card">
+                <p>Total Orders</p>
+                <h2 id="totalOrders">0</h2>
+                <span>All orders</span>
+            </div>
+
+            <div class="summary-card">
+                <p>New Orders</p>
+                <h2 id="newOrders">0</h2>
+                <span>Awaiting processing</span>
+            </div>
+
+            <div class="summary-card">
+                <p>Processing</p>
+                <h2 id="processingOrders">0</h2>
+                <span>Currently processing</span>
+            </div>
+
+            <div class="summary-card">
+                <p>Delivered</p>
+                <h2 id="deliveredOrders">0</h2>
+                <span>Successfully delivered</span>
+            </div>
+
+        </section>
+
+        <!-- Orders Section -->
+        <section class="orders-section">
+
+            <div class="orders-heading">
+                <div>
+                    <h2>All Orders</h2>
+                    <p>View, search and manage customer orders.</p>
+                </div>
+                <span id="orderCount">0 orders</span>
+            </div>
+
+            <!-- Search and Filters -->
+            <div class="filter-section">
+                <div class="search-box">
+    <label for="searchOrder">Search Order ID</label>
+
+    <div class="search-input-wrapper">
+        <input
+            type="text"
+            id="searchOrder"
+            placeholder="Enter order ID..."
+            maxlength="100"
+            autocomplete="off"
+        >
+
+        <button
+            type="button"
+            id="clearSearch"
+            class="search-clear"
+            aria-label="Clear search"
+            title="Clear search"
+            hidden
+        >&times;</button>
+    </div>
+
+    <span id="searchError" class="search-error"></span>
+</div>
+
+ 
+
+                <div class="filter-control">
+                    <label for="lensFilter">Lens Type</label>
+                    <select id="lensFilter">
+                        <option value="">All Lens Types</option>
+                        <option value="Single Vision">Single Vision</option>
+                        <option value="Progressive">Progressive</option>
+                        <option value="Bifocal">Bifocal</option>
+                        <option value="Office">Office</option>
+                    </select>
+                </div>
+
+                <div class="filter-control">
+                    <label for="statusFilter">Order Status</label>
+                    <select id="statusFilter">
+                        <option value="">All Statuses</option>
+                        <option value="New">New</option>
+                        <option value="Processing">Processing</option>
+                        <option value="Dispatched">Dispatched</option>
+                        <option value="Delivered">Delivered</option>
+                        <option value="Cancelled">Cancelled</option>
+                    </select>
+                </div>
+
+                <button id="clearFilters" class="clear-button">
+                    Clear Filters
+                </button>
+
+            </div>
+
+            <p id="dashboardError" class="dashboard-error" role="alert" hidden></p>
+
+            <!-- Orders Table -->
+
+<div class="table-container">
+
+    <!-- EGMA Loading Indicator -->
+    <div id="tableLoader" class="table-loader" hidden>
+        <div class="loader-content">
+            <div class="egma-loader">
+                EGMA
+            </div>
+
+            <div class="spinner"></div>
+
+            <p>Loading orders...</p>
+        </div>
+    </div>
+
+    <table>
+
+
+<thead>
+    <tr>
+        <th>
+            <button class="sort-button" data-sort="orderId">
+                Order ID <span></span>
+            </button>
+        </th>
+
+        <th>
+            <button class="sort-button" data-sort="lensType">
+                Lens Type <span></span>
+            </button>
+        </th>
+
+        <th>
+            <button class="sort-button" data-sort="status">
+                Order Status <span></span>
+            </button>
+        </th>
+
+        <th>
+            <button class="sort-button" data-sort="store">
+                Store <span></span>
+            </button>
+        </th>
+
+        <th>
+            <button class="sort-button" data-sort="timestamp">
+                Timestamp <span></span>
+            </button>
+        </th>
+
+        <th>Action</th>
+    </tr>
+</thead>
+
+
+
+<tbody id="ordersTableBody">
+</tbody>
+                </table>
+            </div>
+
+            <!-- Pagination Placeholder -->
+            
+<div class="pagination">
+    <div class="pagination-info">
+        <span id="paginationInfo">Showing 0 of 0 orders</span>
+
+        <label for="pageSize">Rows per page:</label>
+        <select id="pageSize">
+            <option value="10" selected>10</option>
+            <option value="20">20</option>
+            <option value="50">50</option>
+        </select>
+    </div>
+
+    <div id="paginationControls" class="pagination-controls">
+        <!-- Page buttons generated by JavaScript -->
+    </div>
+</div>
+
+
+        </section>
+
+    </main>
+
+
+
+<!-- Order Details Modal -->
+<div
+    id="orderDetailsModal"
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="orderDetailsTitle"
+    hidden
+>
+
+    <div class="modal-content">
+
+        <div class="modal-header">
+            <h2 id="orderDetailsTitle">Order Details</h2>
+
+            <button
+                id="closeModal"
+                class="modal-close"
+                type="button"
+                aria-label="Close order details">
+                &times;
+            </button>
+        </div>
+
+        <p id="orderDetailsError" class="search-error modal-error" role="alert" hidden></p>
+
+        <div
+            id="orderDetailsContent"
+            class="order-details-content">
+        </div>
+
+    </div>
+
+</div>
+
+<div
+    id="createOrderModal"
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="createOrderTitle"
+    hidden
+>
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2 id="createOrderTitle">Create Order</h2>
+            <button id="closeCreateOrderModal" class="modal-close" type="button" aria-label="Close create order form">&times;</button>
+        </div>
+        <form id="createOrderForm" class="order-form">
+            <label for="createLensType">Lens Type</label>
+            <select id="createLensType" name="lensType" required>
+                <option value="Single Vision">Single Vision</option>
+                <option value="Progressive">Progressive</option>
+                <option value="Bifocal">Bifocal</option>
+                <option value="Office">Office</option>
+            </select>
+
+            <label for="createStore">Store</label>
+            <input id="createStore" name="store" type="text" maxlength="120" required>
+
+            <p id="createOrderError" class="search-error" role="alert" hidden></p>
+            <button class="primary-button" type="submit">Create order</button>
+        </form>
+    </div>
+</div>
+
+    <script src="js/config.js?v=20261214-2"></script>
+    <script src="js/api_client.js?v=20261214-2"></script>
+    <script src="js/app.js?v=20261214-2"></script>
+
+</body>
+</html>

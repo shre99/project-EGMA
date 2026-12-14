@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: egma-frontend
+  namespace: egma
+  labels:
+    app: egma-frontend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: egma-frontend
+  template:
+    metadata:
+      labels:
+        app: egma-frontend
+    spec:
+      containers:
+        - name: frontend
+          image: ghcr.io/shre99/project-egma-frontend:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+              name: http
+          env:
+            - name: BACKEND_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: egma-config
+                  key: BACKEND_URL
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 80
+            initialDelaySeconds: 3
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 15
+            timeoutSeconds: 2
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: egma-frontend
+  namespace: egma
+spec:
+  type: ClusterIP
+  selector:
+    app: egma-frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80

@@ -1,0 +1,248 @@
+name: EGMA CI/CD Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  lint-and-unit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Python syntax check
+        run: |
+          python -m compileall -q backend/app backend/alembic test
+
+      - name: JavaScript syntax check
+        run: |
+          node --check application/js/config.js application/js/api_client.js application/js/login.js application/js/app.js frontend/config.container.js
+
+      - name: Run unit tests
+        run: |
+          pytest test/api_tests/test_whatsapp_cloud_api.py
+
+  integration-and-e2e:
+    needs: lint-and-unit
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: egma
+          POSTGRES_USER: egma_app
+          POSTGRES_PASSWORD: ci_postgres_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U egma_app -d egma"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      DATABASE_URL: postgresql+psycopg://egma_app:ci_postgres_password@127.0.0.1:5432/egma
+      EGMA_TEST_DATABASE_URL: postgresql+psycopg://egma_app:ci_postgres_password@127.0.0.1:5432/egma
+      COOKIE_SECURE: "false"
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      FRONTEND_LOGIN_URL: http://localhost:3000/login.html
+      EGMA_BASE_URL: http://localhost:3000
+      EGMA_API_BASE_URL: http://localhost:8000
+      EGMA_ADMIN_USERNAME: ${{ secrets.CI_ADMIN_USERNAME || 'ci_admin' }}
+      EGMA_ADMIN_PASSWORD: ${{ secrets.CI_ADMIN_PASSWORD || 'CiAdminPass!2026' }}
+      PLAYWRIGHT_HEADLESS: "true"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Python dependencies and Playwright Chromium
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          playwright install chromium --with-deps
+
+      - name: Run Alembic migrations and seed CI database
+        working-directory: backend
+        run: |
+          alembic upgrade head
+          python - <<'PY'
+          import os
+          from app.database import SessionLocal
+          from app.models import AdminUser
+          from app.security import hash_password
+
+          with SessionLocal() as db:
+              db.add(
+                  AdminUser(
+                      username=os.environ["EGMA_ADMIN_USERNAME"].lower(),
+                      password_hash=hash_password(os.environ["EGMA_ADMIN_PASSWORD"]),
+                  )
+              )
+              db.commit()
+          PY
+          python -m app.seed_data --count 500
+
+      - name: Start backend and frontend servers
+        run: |
+          cd backend
+          nohup uvicorn app.main:app --host 0.0.0.0 --port 8000 > /tmp/uvicorn.log 2>&1 &
+          cd ..
+          nohup python3 -m http.server 3000 --directory application > /tmp/frontend.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:8000/health/ready && curl -sf http://localhost:3000/login.html > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/uvicorn.log
+          exit 1
+
+      - name: Run EGMA API and Playwright UI regression suite
+        run: |
+          pytest -m regression --html=test/reports/ci_regression_report.html --self-contained-html
+
+      - name: Upload test reports and failure diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: egma-test-artifacts
+          path: |
+            test/reports/
+            test/screenshots/
+            test/traces/
+          if-no-files-found: ignore
+
+  build-and-push:
+    needs: integration-and-e2e
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    outputs:
+      backend_image: ${{ steps.meta-backend.outputs.tags }}
+      frontend_image: ${{ steps.meta-frontend.outputs.tags }}
+      image_tag: sha-${{ github.sha }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Prepare backend image metadata
+        id: meta-backend
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}-backend
+          tags: |
+            type=raw,value=sha-${{ github.sha }}
+            type=raw,value=latest
+
+      - name: Build and push backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: true
+          tags: ${{ steps.meta-backend.outputs.tags }}
+          labels: ${{ steps.meta-backend.outputs.labels }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: Prepare frontend image metadata
+        id: meta-frontend
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}-frontend
+          tags: |
+            type=raw,value=sha-${{ github.sha }}
+            type=raw,value=latest
+
+      - name: Build and push frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./frontend/Dockerfile
+          push: true
+          tags: ${{ steps.meta-frontend.outputs.tags }}
+          labels: ${{ steps.meta-frontend.outputs.labels }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+  deploy-k8s:
+    needs: build-and-push
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Deploy to Kubernetes when KUBECONFIG secret is configured
+        env:
+          KUBECONFIG_B64: ${{ secrets.KUBECONFIG }}
+          REPO_LOWER: ${{ github.repository }}
+          IMAGE_TAG: sha-${{ github.sha }}
+        run: |
+          if [ -z "$KUBECONFIG_B64" ]; then
+            echo "KUBECONFIG secret is not configured; skipping live cluster deployment."
+            exit 0
+          fi
+
+          REPO_LC=$(echo "$REPO_LOWER" | tr '[:upper:]' '[:lower:]')
+          mkdir -p "$HOME/.kube"
+          echo "$KUBECONFIG_B64" | base64 -d > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+
+          kubectl apply -f k8s/namespace.yaml
+          kubectl apply -f k8s/configmap.yaml
+          kubectl apply -f k8s/postgres-pvc.yaml
+          kubectl apply -f k8s/postgres-deployment.yaml
+          kubectl rollout status deployment/egma-postgres -n egma --timeout=120s
+
+          kubectl delete job egma-db-migrate -n egma --ignore-not-found
+          sed "s|ghcr.io/shre99/project-egma-backend:latest|ghcr.io/${REPO_LC}-backend:${IMAGE_TAG}|g" k8s/migration-job.yaml | kubectl apply -f -
+          kubectl wait --for=condition=complete job/egma-db-migrate -n egma --timeout=120s
+
+          kubectl apply -f k8s/backend-deployment.yaml
+          kubectl apply -f k8s/frontend-deployment.yaml
+          kubectl apply -f k8s/ingress.yaml
+
+          kubectl set image deployment/egma-backend -n egma "backend=ghcr.io/${REPO_LC}-backend:${IMAGE_TAG}"
+          kubectl set image deployment/egma-frontend -n egma "frontend=ghcr.io/${REPO_LC}-frontend:${IMAGE_TAG}"
+
+          kubectl rollout status deployment/egma-backend -n egma --timeout=120s
+          kubectl rollout status deployment/egma-frontend -n egma --timeout=120s

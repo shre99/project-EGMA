@@ -1,0 +1,12 @@
+
+pytest==9.2.0
+requests==2.34.2
+playwright==1.66.0
+pytest-bdd==9.0.1
+pytest-html==4.2.0
+fastapi==0.167.0
+uvicorn[standard]==0.56.0
+SQLAlchemy==2.0.59
+psycopg[binary]==3.3.10
+alembic==1.20.1
+pwdlib[argon2]==0.4.2

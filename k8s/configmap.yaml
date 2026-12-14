@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: egma-config
+  namespace: egma
+data:
+  COOKIE_SECURE: "false"
+  CORS_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000"
+  FRONTEND_LOGIN_URL: "http://localhost:3000/login.html"
+  SESSION_TTL_MINUTES: "720"
+  PASSWORD_RESET_TTL_MINUTES: "15"
+  WHATSAPP_API_VERSION: "v22.0"
+  WHATSAPP_TEMPLATE_LANG: "en_US"
+  BACKEND_URL: "http://egma-backend:8000"
