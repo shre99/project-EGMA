@@ -13,10 +13,11 @@ COPY alembic.ini /app/alembic.ini
 COPY alembic /app/alembic
 COPY app /app/app
 
-RUN useradd --create-home --shell /usr/sbin/nologin egma \
-    && chown -R egma:egma /app
+RUN groupadd --gid 10001 egma \
+    && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin egma \
+    && chown -R 10001:10001 /app
 
-USER egma
+USER 10001:10001
 
 EXPOSE 8000
 

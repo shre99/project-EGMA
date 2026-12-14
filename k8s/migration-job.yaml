@@ -21,6 +21,8 @@ spec:
                 name: egma-secrets
           securityContext:
             runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
             allowPrivilegeEscalation: false
           resources:
             requests:
